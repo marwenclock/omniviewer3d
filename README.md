@@ -1,4 +1,4 @@
-# 👁 OMNIVIEWER <sub>by BANKASI<sup>MEDIA</sup></sub>
+# 👁 OMNIVIEWER <sub>by <picture><source media="(prefers-color-scheme: dark)" srcset="src/brand/bankasi-media-drum-v1.svg"><img src="src/brand/bankasi-media-drum-dark-v1.svg" alt="BANKASI MEDIA" height="22" align="absmiddle"></picture></sub>
 
 **A free, open-source, all-in-one 3D toolkit in your browser:** view, convert, scale, measure, paint and edit almost any 3D file. No ads, no accounts, no uploads: your files never leave your device.
 

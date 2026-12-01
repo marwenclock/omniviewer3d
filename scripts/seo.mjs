@@ -3,6 +3,7 @@
 import { FORMATS, TARGETS, CONVERSIONS, TOOLS, GUIDES } from './seo-data.mjs';
 import { LANGS } from './i18n.mjs';
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 /**
  * Public address of the site, with a trailing slash. Used for canonical links, hreflang and the sitemap.
@@ -250,7 +251,8 @@ export const PAGES = addDxfLinks(LANG_CODES.flatMap(buildPages));
 const prefix = (lang) => (lang === 'en' ? '' : lang + '/');
 export const pagePath = (p) => prefix(p.lang) + (p.slug ? p.slug + '/' : '');
 const url = (p) => SITE_URL + pagePath(p);
-export const ogName = (p) => `og/${p.lang}-${p.slug || 'home'}.png`;
+// -v2: share images with the BANKASI MEDIA drum lockup (2026-11-30). New names so cached v1 cards are not reused.
+export const ogName = (p) => `og/${p.lang}-${p.slug || 'home'}-v2.png`;
 
 function toolsGrid(lang) {
   const pre = prefix(lang);
@@ -379,6 +381,12 @@ export function renderPage(html, page) {
 }
 
 // ------------------------------------------------------------------ share image (1200×630)
+// The BANKASI MEDIA drum lockup (src/brand, light baked into MEDIA), placed at (x, y) with BANKASI's em = `em` px.
+const LOCKUP = readFileSync(new URL('../src/brand/bankasi-media-drum-v1.svg', import.meta.url), 'utf8');
+function lockupSvg(x, y, em, color) {
+  return LOCKUP.replace(/<svg [^>]*?viewBox="0 0 4638 1549"[^>]*>/, `<svg x="${x}" y="${y}" width="${(4.638 * em).toFixed(2)}" height="${(1.5493 * em).toFixed(2)}" viewBox="0 0 4638 1549">`)
+    .replaceAll('#ffffff', color).replace(/id="bmw"/, 'id="bmlk"').replace(/url\(#bmw\)/, 'url(#bmlk)');
+}
 export function ogSvg(page) {
   const title = strip(page.h1).replace(/\s+/g, ' ').trim();
   const words = title.split(' ');
@@ -399,7 +407,8 @@ export function ogSvg(page) {
   </g>
   <text x="154" y="112" font-family="Geist" font-weight="700" font-size="38" letter-spacing="7.6" fill="#ffffff">MNIVIEWER</text>
   <rect x="500" y="80" width="1.5" height="40" fill="#3a3a3a"/>
-  <text x="518" y="114" font-family="Geist" font-size="20" fill="#8a8a8a">by <tspan font-weight="700" letter-spacing="3.6" fill="#e6e6e6">BANKASI</tspan><tspan font-size="11" dy="-9" letter-spacing="2.4" fill="#a0a0a0"> MEDIA</tspan></text>
+  <text x="518" y="107" font-family="Geist" font-size="20" fill="#8a8a8a">by</text>
+  ${lockupSvg(548, 80, 26, '#e6e6e6')}
   ${lines.slice(0, 4).map((l, i) => `<text x="80" y="${250 + i * size * 1.08}" font-family="Geist" font-weight="700" font-size="${size}" letter-spacing="-2" fill="#ffffff">${esc(l)}</text>`).join('\n  ')}
   <rect x="80" y="528" width="1040" height="1" fill="#2e2e2e"/>
   <text x="80" y="574" font-family="Geist" font-size="24" fill="#a8a8a8">${esc(tagline)}</text>

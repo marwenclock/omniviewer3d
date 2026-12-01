@@ -34,6 +34,7 @@ import { initViewCube } from './features/viewcube';
 import { initSelectionBar } from './features/selbar';
 import { initToolPill } from './features/toolpill';
 import { pieceCount, splitIntoPieces, savePiecesAsStl, colourCount, splitByColour, colourDepthMm, setColourDepthMm } from './features/pieces';
+import lockupMaskUrl from './brand/mask-lockup-drum-v1.svg?url';
 // eslint-disable-next-line no-var -- read by updateToolbar(), which runs before the bar is created
 var selBar: ReturnType<typeof initSelectionBar> | undefined;
 var toolPill: ReturnType<typeof initToolPill> | undefined;
@@ -2911,8 +2912,18 @@ async function addCredit(url: string, w: number, h: number): Promise<string> {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
   const k = Math.max(1, w / 1600);
-  g.font = `600 ${11 * k}px Geist, system-ui, sans-serif`; g.textAlign = 'right'; g.textBaseline = 'bottom';
-  g.fillStyle = 'rgba(128,128,128,.85)'; g.fillText('OMNIVIEWER · BANKASI MEDIA', w - 14 * k, h - 10 * k);
+  // "OMNIVIEWER by" + the BANKASI MEDIA lockup, painted through its mask in grey with MEDIA's light (as in the header).
+  const em = 13 * k, lw = 4.638 * em, lh = 1.5493 * em, x = w - 14 * k - lw, y = h - 10 * k - lh;
+  const mask = new Image(); mask.src = lockupMaskUrl; await mask.decode();
+  const m = document.createElement('canvas'); m.width = Math.ceil(lw); m.height = Math.ceil(lh);
+  const mg = m.getContext('2d')!; mg.drawImage(mask, 0, 0, m.width, m.height); mg.globalCompositeOperation = 'source-in';
+  const grad = mg.createLinearGradient(0, 0, 0, m.height), a = (o: number) => `rgba(128,128,128,${(0.85 * o).toFixed(3)})`;
+  grad.addColorStop(0, a(1)); grad.addColorStop(0.568, a(1)); grad.addColorStop(0.568, a(0.7)); grad.addColorStop(0.6977, a(0.95));
+  grad.addColorStop(0.7322, a(1)); grad.addColorStop(0.8057, a(0.975)); grad.addColorStop(1, a(0.65));
+  mg.fillStyle = grad; mg.fillRect(0, 0, m.width, m.height);
+  g.drawImage(m, x, y, lw, lh);
+  g.font = `600 ${11 * k}px Geist, system-ui, sans-serif`; g.textAlign = 'right'; g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(128,128,128,.85)'; g.fillText('OMNIVIEWER by', x - 6 * k, y + lh / 2);
   return c.toDataURL('image/png');
 }
 
@@ -3117,7 +3128,7 @@ function readHash() {
       a.href = location.href.replace(/&(embed|ui|spin|bg|credit)=[^&]*/g, '');
       a.target = '_blank';
       a.rel = 'noopener';
-      a.innerHTML = `${CONFIG.appName} <span style="opacity:.6">by ${CONFIG.brandName} ${CONFIG.brandSup}</span>`;
+      a.innerHTML = `${CONFIG.appName} <span style="opacity:.6">by</span><span class="bm-lockup" style="font-size:13px">${CONFIG.brandName} ${CONFIG.brandSup}</span>`;
       $('#stage').appendChild(a);
     }
   }

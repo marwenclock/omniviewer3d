@@ -89,17 +89,23 @@ kbd {
 .brand-home { display: inline-flex; align-items: baseline; text-decoration: none; }
 .logo-main { font-size: 1.05rem; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: var(--hi); }
 .brand-sep { align-self: center; width: 1px; height: 22px; background: var(--line-2); flex: none; }
-/* "by BANKASI MEDIA", linking to bankasimedia.com */
-.logo-by { display: inline-flex; align-items: baseline; gap: 5px; text-decoration: none; white-space: nowrap; }
+/* "by BANKASI MEDIA", linking to bankasimedia.com. The lockup (BANKASI over MEDIA on a lit drum, owner-approved
+   2026-11-30) is painted through a mask in the text colour, so it follows the light and dark themes. font-size is
+   BANKASI's em; the gradient is MEDIA's light (opacity only), starting at MEDIA's top (56.8%). No solid
+   background-color: it would flatten MEDIA's light. The words stay in the markup for screen readers. */
+.logo-by { display: inline-flex; align-items: center; align-self: center; gap: 6px; text-decoration: none; white-space: nowrap; color: var(--ink); transition: color 0.15s; }
 .logo-byword { font-size: 11px; color: var(--muted); letter-spacing: 0.04em; }
-.logo-bankasi { font-size: 12.5px; font-weight: 600; letter-spacing: 0.2em; color: var(--ink); text-transform: uppercase; transition: color 0.15s; }
-/* MEDIA: baseline-aligned first, then raised so its cap top meets BANKASI's cap top (12.5px / 6.5px caps). */
-.logo-sup {
-  font-size: 6.5px; font-weight: 600; letter-spacing: 0.24em; color: var(--accent); margin-left: -3px;
-  vertical-align: baseline; position: relative; top: calc(-1cap * (12.5 / 6.5 - 1)); transition: color 0.15s;
+.bm-lockup {
+  display: block; flex: none; font-size: 16px; width: 4.638em; height: 1.5493em;
+  text-indent: 200%; overflow: hidden; white-space: nowrap;
+  background: linear-gradient(180deg, currentColor 0, currentColor 56.8%,
+    color-mix(in srgb, currentColor 70%, transparent) 56.8%, color-mix(in srgb, currentColor 95%, transparent) 69.77%,
+    currentColor 73.22%, color-mix(in srgb, currentColor 97.5%, transparent) 80.57%,
+    color-mix(in srgb, currentColor 65%, transparent) 100%);
+  -webkit-mask: url(./brand/mask-lockup-drum-v1.svg) 0 0 / 100% 100% no-repeat;
+  mask: url(./brand/mask-lockup-drum-v1.svg) 0 0 / 100% 100% no-repeat;
 }
-.logo-by:hover .logo-bankasi { color: var(--hi); }
-.logo-by:hover .logo-sup { color: var(--ink); }
+.logo-by:hover { color: var(--hi); }
 
 .toolbar { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .toolbar::-webkit-scrollbar { display: none; }
@@ -386,7 +392,7 @@ body.has-model .welcome { display: none; }
 /* ------------------------------------------------------------ embed mode */
 body.embed .topbar, body.embed .side, body.embed .statusbar, body.embed .panel-toggle { display: none !important; }
 body.embed .layout { top: 0; bottom: 0; }
-.embed-badge { position: absolute; left: 10px; bottom: 10px; z-index: 6; font-size: 11px; color: var(--ink-2); text-decoration: none; padding: 5px 10px; border-radius: 7px; background: var(--card); border: 1px solid var(--line-2); }
+.embed-badge { position: absolute; left: 10px; bottom: 10px; z-index: 6; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-2); text-decoration: none; padding: 5px 10px; border-radius: 7px; background: var(--card); border: 1px solid var(--line-2); }
 
 /* ------------------------------------------------------------ responsive */
 @media (max-width: 1180px) {
@@ -600,10 +606,9 @@ html, body { max-width: 100%; overflow-x: hidden; }
   .topbar { height: var(--top); padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); gap: 8px; }
   .brand { gap: 8px; min-width: 0; }
   .logo-main { font-size: 0.92rem; letter-spacing: 0.14em; }
-  .logo-by { font-size: 0.6rem; }
+  .logo-by { gap: 5px; }
   .logo-byword { font-size: 9.5px; }
-  .logo-bankasi { font-size: 10px; letter-spacing: 0.16em; }
-  .logo-sup { font-size: 5.5px; }
+  .bm-lockup { font-size: 14px; }
   .brand-sep { height: 18px; }
   .top-right { margin-left: auto; gap: 2px; }
   .top-right .tb { min-width: 40px; height: 40px; }
@@ -707,7 +712,6 @@ html, body { max-width: 100%; overflow-x: hidden; }
 @media (max-width: 390px) {
   .logo-main { font-size: 0.82rem; letter-spacing: 0.1em; }
   .brand { gap: 6px; }
-  .logo-bankasi { font-size: 9px; letter-spacing: 0.12em; }
   .top-right .tb { min-width: 36px; }
   .mobilebar button { font-size: 8.5px; }
 }
@@ -1408,8 +1412,7 @@ body.qc-has-rows .drop-zone .dz-title { font-size: 14px; }
   .brand-sep { display: none; }
   .logo-main { font-size: 0.84rem; letter-spacing: 0.12em; }
   .logo-byword { font-size: 9px; }
-  .logo-bankasi { font-size: 9.5px; letter-spacing: 0.13em; }
-  .logo-sup { font-size: 5px; }
+  .bm-lockup { font-size: 13px; }
   .file-actions .tb, .top-right .tb { width: 38px; min-width: 38px; height: 38px; }
 }
 @media (max-width: 369px) { .logo-by { display: none; } }
