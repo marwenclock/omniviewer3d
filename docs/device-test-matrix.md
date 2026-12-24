@@ -12,10 +12,21 @@ independent parsers (52 files, all correct).
 **Playwright WebKit on Windows is not an iPhone.** It shares Safari's engine, but not iOS memory limits, the Files
 picker, Apple's GPU driver or real touch. A pass here does not replace the checklist below.
 
-- Passed on this branch: WebKit desktop (14 of 14 steps), WebKit at iPhone size (15 of 15).
-- Open: WebKit at 320 x 568, measuring between two corners recorded nothing. Cause not yet known.
-- Firefox desktop passed 13 of 14 on the build before this branch; the measure step itself was wrong and has been
-  corrected since. See the latest run for Firefox, tablet and Chromium.
+All eight setups pass every step on this branch: WebKit at desktop, tablet (820 x 1180), iPhone (390 x 844) and small
+phone (320 x 568) size; Firefox and Chromium at desktop and phone size.
+
+Faults of Playwright's WebKit on Windows, not of the app (both also happen on a bare test page):
+
+- After a WebGL canvas is resized it is drawn but no longer shown, so screenshots can miss the model.
+- `backface-visibility` is ignored, so the view cube shows a mirrored BACK face.
+
+Found and fixed in the app:
+
+- 320 x 568 phone: the tips, message and details sheet hid the whole model while measuring.
+- Tablet: opening a tool's panel cut off part of the model.
+- Measuring: a click or tap just outside an outer corner or edge was ignored; it now snaps to it.
+- A double tap zoomed the view while measuring or painting.
+- Choosing Front or Fit straight after a drag left the view slightly turned.
 
 ### Ten-minute iPhone checklist (owner)
 

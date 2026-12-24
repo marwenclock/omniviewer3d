@@ -258,11 +258,40 @@ export class MeasureTool {
     return { kind: 'edge', a, b, length: a.distanceTo(b), label: this.format(a.distanceTo(b)), key: `edge:${F.mesh.uuid}:${a.toArray()}:${b.toArray()}` };
   }
 
+  /**
+   * The surface under the pointer, or right next to it: people aim at outer corners and edges, and half of those
+   * clicks land just outside the model. `exact` is false for those, so callers only accept a corner or edge there.
+   */
+  private pickNear(event: PointerEvent): { hit: THREE.Intersection; exact: boolean } | null {
+    const targets = this.pickTargets();
+    const direct = this.viewer.pick(event, targets);
+    if (direct) return { hit: direct, exact: true };
+    // Far from the model: don't search on every mouse move.
+    const box = this.viewer.bounds();
+    if (box.isEmpty()) return null;
+    const rect = this.viewer.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1), this.viewer.camera);
+    if (!ray.ray.intersectsBox(box.expandByScalar(box.getSize(new THREE.Vector3()).length() * 0.1))) return null;
+    const radius = event.pointerType === 'touch' ? Math.max(this.snapRadius, 26) : this.snapRadius;
+    for (const d of [2, radius * 0.35, radius * 0.7]) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const hit = this.viewer.pick({ clientX: event.clientX + Math.cos(a) * d, clientY: event.clientY + Math.sin(a) * d }, targets);
+        if (hit) return { hit, exact: false };
+      }
+    }
+    return null;
+  }
+
   /** Decides what a click here would measure. */
   private analyze(event: PointerEvent): Target | null {
     this.lastPointer = (event.pointerType as any) || 'mouse';
-    const hit = this.viewer.pick(event, this.pickTargets());
-    if (!hit) return null;
+    const near = this.pickNear(event);
+    const target = near && this.analyzeHit(event, near.hit);
+    return target && (near.exact || target.kind !== 'point' || target.snap !== 'surface') ? target : null;
+  }
+
+  private analyzeHit(event: PointerEvent, hit: THREE.Intersection): Target | null {
     const obj = hit.object as THREE.Mesh;
     const n = hit.face ? hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(obj.matrixWorld)).normalize() : null;
     const F = hit.faceIndex != null ? MeshFeatures.of(obj) : null;
@@ -356,8 +385,12 @@ export class MeasureTool {
   /** The whole entity under the cursor: a corner or edge when close to one, else the face (flat, round or curved). */
   private analyzeEnt(event: PointerEvent): Ent | null {
     this.lastPointer = (event.pointerType as any) || 'mouse';
-    const hit = this.viewer.pick(event, this.pickTargets());
-    if (!hit) return null;
+    const near = this.pickNear(event);
+    const ent = near && this.analyzeEntHit(event, near.hit);
+    return ent && (near.exact || ent.t === 'vertex' || ent.t === 'line' || ent.t === 'circle') ? ent : null;
+  }
+
+  private analyzeEntHit(event: PointerEvent, hit: THREE.Intersection): Ent | null {
     const obj = hit.object as THREE.Mesh;
     const n = hit.face ? hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(obj.matrixWorld)).normalize() : null;
     const F = hit.faceIndex != null ? MeshFeatures.of(obj) : null;

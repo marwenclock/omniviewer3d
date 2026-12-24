@@ -410,7 +410,14 @@ export class Viewer {
     return box;
   }
 
+  /** Uses up what is left of a drag's glide, so a view chosen next is exact instead of drifting on. */
+  private stopGlide() {
+    const damping = this.controls.enableDamping;
+    this.controls.enableDamping = false; this.controls.update(); this.controls.enableDamping = damping;
+  }
+
   fit(target: THREE.Object3D | null = this.model, view?: ViewName) {
+    this.stopGlide();
     const box = this.bounds(target);
     if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(2, 2, 2));
     const center = box.getCenter(new THREE.Vector3());
@@ -447,6 +454,7 @@ export class Viewer {
 
   /** Turns the camera to a standard view around the current target, keeping the zoom and framing (D07). */
   orient(view: ViewName) {
+    this.stopGlide();
     const dirs: Record<ViewName, THREE.Vector3> = {
       front: new THREE.Vector3(0, 0, 1), back: new THREE.Vector3(0, 0, -1),
       left: new THREE.Vector3(-1, 0, 0), right: new THREE.Vector3(1, 0, 0),

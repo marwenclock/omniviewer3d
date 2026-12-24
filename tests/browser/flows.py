@@ -61,7 +61,7 @@ class Run:
             ok = not new
             if new: note = 'page error: ' + new[0]
         except Exception as e:
-            ok, note = False, f'{type(e).__name__}: {str(e).splitlines()[0][:260]}'
+            ok, note = False, f'{type(e).__name__}: {(str(e).splitlines() or [''])[0][:260]}'
             try: self.page.screenshot(path=str(self.out / f'{self.name}-{label.replace(" ", "-")}.png'))
             except Exception: pass
             try: self.page.keyboard.press('Escape'); self.page.evaluate("document.querySelector('[data-modal-close]')?.click()")
@@ -81,8 +81,15 @@ class Run:
             const p = m.localToWorld(m.position.clone().set(...w)); p.project(v.camera);
             const r = v.renderer.domElement.getBoundingClientRect();
             return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; }""", world)
+    def settle(self):
+        """Waits until the view stops gliding after a drag, so a tap lands where it was aimed (at most 10 s)."""
+        last = None
+        for _ in range(40):
+            now = self.ev("omniview.viewer.camera.matrixWorld.elements.concat(omniview.viewer.renderer.domElement.clientHeight)")
+            if last and max(abs(a - b) for a, b in zip(now, last)) < 1e-3: return
+            last = now; self.page.wait_for_timeout(250)
     def poke(self, world):
-        x, y = self.at(world)
+        self.settle(); x, y = self.at(world)
         if self.p.get('touch'): self.page.touchscreen.tap(x, y)
         else: self.page.mouse.move(x, y); self.page.wait_for_timeout(500); self.page.mouse.click(x, y)
         self.page.wait_for_timeout(250)
@@ -93,7 +100,11 @@ class Run:
     def pixels(self):
         """Share of canvas pixels that differ from the corner (0 = blank view)."""
         from PIL import Image
-        im = Image.open(io.BytesIO(self.page.locator('#viewport canvas').first.screenshot())).convert('RGB')
+        if self.p['engine'] == 'webkit':  # this WebKit stops showing a resized WebGL canvas (see the test matrix): read the drawing itself
+            import base64
+            data = base64.b64decode(self.ev("omniview.viewer.renderer.domElement.toDataURL('image/png')").split(',')[1])
+        else: data = self.page.locator('#viewport canvas').first.screenshot()
+        im = Image.open(io.BytesIO(data)).convert('RGB')
         im.thumbnail((200, 200))
         import numpy as np
         px = np.asarray(im).astype(int); return float((abs(px - px[0, 5]).sum(axis=2) > 40).mean())
@@ -101,7 +112,7 @@ class Run:
         """Turns a tool on: from the bottom bar or toolbar when it shows there, else through the command search."""
         sel = f'#mobileBar [data-m="{t}"]' if self.phone else f'[data-tool="{t}"]'
         if self.page.locator(sel).locator('visible=true').count(): self.press(sel)
-        else: self.command({'paint': 'Paint', 'report': 'Inspection report', 'compare': 'Compare with', 'turntable': 'Turntable', 'drawing': 'Technical drawing'}[t])
+        else: self.command({'measure': 'Measure', 'paint': 'Paint', 'report': 'Inspection report', 'compare': 'Compare with', 'turntable': 'Turntable', 'drawing': 'Technical drawing'}[t])
         self.page.wait_for_timeout(500)
     def command(self, text):
         self.press('#mobileBar [data-m="palette"]' if self.phone else '[data-action="palette"]')
@@ -135,15 +146,26 @@ class Run:
         after = self.ev('omniview.viewer.camera.position.toArray()')
         assert max(abs(a - b) for a, b in zip(before, after)) > 1e-3, 'dragging did not turn the view'
         assert self.pixels() > 0.02, 'blank after orbiting'
+        self.ev("omniview.viewer.fit(omniview.viewer.model, 'front')"); self.settle()
+        d = self.ev("omniview.viewer.camera.position.clone().sub(omniview.viewer.controls.target).normalize().toArray()")
+        assert d[2] > 0.99999, f'Front is not straight on after a drag: {d}'
         self.ev("omniview.viewer.fit(omniview.viewer.model, 'iso')"); self.page.wait_for_timeout(700)
     def measure(self):
         kept = lambda: json.dumps(self.ev("omniview.measure.toJSON(v => v.toFixed(3))"))
         self.tool('measure')
+        cam = lambda: self.ev('omniview.viewer.controls.target.toArray().concat(omniview.viewer.camera.position.toArray())')
+        self.page.wait_for_timeout(600); self.settle(); was = cam()
+        w = self.ev('innerWidth'); seen = [self.at(p) for p in ((-20, -15, 10), (45, 5, -5))]
+        assert all(0 <= x <= w for x, _ in seen), f'opening the tool cut the model off: {seen}'
         self.poke((0, -14.7, 10)); self.poke((0, -14.7, 10))  # the 40 mm front edge; a second click keeps the result
         assert '40.000' in kept(), f'edge: expected 40 mm, got {kept()[:200]}'
+        assert max(abs(a - b) for a, b in zip(was, cam())) < 1, f'picking the same edge twice moved the view: {was} -> {cam()}'
         self.ev("() => { omniview.measure.clear(); omniview.measure.setMode('distance') }")
         self.poke((19.7, -14.7, 10)); self.poke((-19.7, -14.7, 10))  # two corners
         assert '40.000' in kept(), f'corners: expected 40 mm, got {kept()[:200]}'
+        x, y = self.at((-20, -15, 10))  # 4 px outside the outer corner still means that corner; far outside means nothing
+        hit = lambda dx: self.ev("([x, y]) => { const e = { clientX: x, clientY: y, pointerType: 'mouse' }, t = omniview.measure.analyze(e); return t && t.snap }", [x - dx, y])
+        assert hit(4) == 'corner' and hit(60) is None, f'near the outline: {hit(4)}, far away: {hit(60)}'
         self.ev("() => { omniview.measure.clear(); omniview.measure.setMode('select') }"); self.done()
     def paint(self):
         self.tool('paint'); self.press('[data-pmode="piece"]'); self.poke((0, 0, 10))

@@ -131,8 +131,8 @@ function buildPages(lang) {
       faq: [[`How do I open a ${f.name} file without software?`, `Open this page and drop the file in. ${APP} reads ${exts} files directly in the browser.`], ...COMMON_FAQ],
     } : {
       slug: `${key}-viewer`, kind: 'viewer', key,
-      title: `${f.name} Viewer Online · Free, No Upload · Open ${exts} Files`,
-      desc: `Free online ${f.name} viewer. Open ${exts} files in your browser, measure, section, scale, paint and convert them to STL, OBJ or GLB. No upload, no install, no ads.`,
+      title: f.title || `${f.name} Viewer Online · Free, No Upload · Open ${exts} Files`,
+      desc: f.desc || `Free online ${f.name} viewer. Open ${exts} files in your browser, measure, section, scale, paint and convert them to STL, OBJ or GLB. No upload, no install, no ads.`,
       h1: `Free online <span class="glow">${esc(f.name)} viewer</span>.`,
       lede: `Open ${exts} files in your browser to measure, section, scale and convert them. Processed on your device, never uploaded.`,
       config: { kind: 'viewer', from: key },

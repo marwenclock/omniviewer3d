@@ -1591,6 +1591,8 @@ body.qc-has-rows .drop-zone .dz-title { font-size: 14px; }
   }
   .toolpill.docked input[type='range'] { min-width: 110px; }
   .toolpill.docked .tp-name { display: none; }
+  /* messages sit above the pill instead of on it */
+  body.has-toolpill .toasts { bottom: calc(var(--bar) + var(--sheet-h, 0px) + 116px); }
   /* the Done chip below already closes the tool */
   .toolpill.docked .tp-x { display: none; }
 }

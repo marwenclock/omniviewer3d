@@ -575,6 +575,7 @@ const printRan = new Set<string>();
 function setTool(t: Tool) {
   if (state.tool === t) t = 'none';
   if (t !== 'none') printRan.add(t);
+  const inFull = t !== 'none' && modelInFull();
   panels.get(state.tool)?.onDeactivate?.();
   state.tool = t;
   measure.setActive(t === 'measure');
@@ -603,14 +604,20 @@ function setTool(t: Tool) {
   clearTimeout(hintTimer);
   if (hintText && isPhone()) hintTimer = window.setTimeout(() => hint.classList.add('fade'), 5000);
   if (t === 'measure') measureStepHint(); // names the current measure mode's first step
+  if (t !== 'none') $<HTMLElement>('.tips .node-btn')?.click(); // the tips card would cover what the tool works on
   if (isPhone() && t !== 'none') {
-    openSheet('right');
-    // Tools with a floating pill are driven from the pill: keep the sheet small so the model stays in view.
-    document.body.classList.toggle('sheet-min', ['measure', 'paint', 'layflat', 'explode', 'section'].includes(t) || !!panel?.pill);
+    // Tools with a floating pill are driven from the pill: keep the sheet small so the model stays in view. On short
+    // phones even the small sheet leaves too little of it, so it stays closed until Details is tapped.
+    const pill = ['measure', 'paint', 'layflat', 'explode', 'section'].includes(t) || !!panel?.pill;
+    if (pill && innerHeight < 640) { document.body.classList.add('no-left', 'no-right'); syncBar(); }
+    else openSheet('right');
+    document.body.classList.toggle('sheet-min', pill);
     setTimeout(ensureModelVisible, 400); // the sheet must not push the model out of view (CA-09)
   }
   syncCtxBar();
   if (t !== 'none') maybeShowToolTip(t);
+  // Opening the tool's panel narrows the view: a model that was shown whole stays whole. A chosen close-up is left alone.
+  if (inFull) setTimeout(() => { if (state.tool === t && !modelInFull()) viewer.fit(); }, 400);
   viewer.renderer.domElement.style.cursor = t === 'measure' || t === 'paint' ? 'crosshair' : '';
   if (t !== 'none' && !isPhone()) document.body.classList.remove('no-right');
   updateToolbar();
@@ -1048,6 +1055,18 @@ function syncCtxBar() {
 history.onChange(syncCtxBar);
 editor.onChange(syncCtxBar);
 /** After rotation, panel or breakpoint changes, re-frame only if the model has left the view (keeps a deliberate zoom). */
+/** True when every corner of the model's box is inside the view. */
+function modelInFull() {
+  if (!viewer.model) return false;
+  const b = viewer.bounds(), v = new THREE.Vector3();
+  if (b.isEmpty()) return false;
+  viewer.camera.updateMatrixWorld();
+  for (let i = 0; i < 8; i++) {
+    v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).project(viewer.camera);
+    if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return false;
+  }
+  return true;
+}
 function ensureModelVisible() {
   if (!viewer.model) return;
   const box = viewer.bounds();
@@ -1193,6 +1212,8 @@ canvas.addEventListener('pointerup', (e) => {
   selectObject(hit ? hit.object : null);
 });
 canvas.addEventListener('dblclick', (e) => {
+  // Two quick taps mean "pick this twice" to these tools; zooming in between would move the model from under the finger.
+  if (state.tool === 'measure' || state.tool === 'paint') return;
   const hit = viewer.pick(e);
   if (hit) viewer.fit(hit.object);
 });

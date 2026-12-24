@@ -115,6 +115,8 @@ export const FORMATS = {
     name: 'VTK', full: 'VTK / VTP', alt: ['vtp'],
     about: 'VTK files come from the Visualization Toolkit, ParaView and scientific simulation software.',
     users: 'scientists and simulation engineers',
+    title: 'VTK Viewer Online · Open .vtk & .vtp Files Without ParaView',
+    desc: 'See the geometry of .vtk and .vtp files in your browser in seconds: turn, measure, section and convert it to STL, OBJ or PLY. Free, nothing to install or upload.',
     tips: ['Legacy .vtk and XML .vtp polydata open.', 'Convert VTK to STL or PLY.', 'Inspect geometry size and counts.'],
   },
   lwo: {
@@ -205,6 +207,8 @@ export const FORMATS = {
     name: 'PDB', full: 'Protein Data Bank (molecules)', alt: [],
     about: 'PDB files describe the 3D structure of proteins and other molecules, atom by atom, as published by the Protein Data Bank.',
     users: 'students, biochemists and anyone 3D printing a molecule',
+    title: 'PDB Viewer Online · See Proteins & Molecules in 3D, Free',
+    desc: 'Drop in a .pdb file from the Protein Data Bank and turn the molecule in 3D: coloured atoms, bonds as lines. Export to STL or 3MF to 3D print it. No upload.',
     tips: ['Atoms are shown as coloured spheres and bonds as lines.', 'Coordinates are in ångström: set a size before printing.', 'Convert to STL or 3MF to 3D print a molecule.'],
   },
 };

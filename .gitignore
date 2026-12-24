@@ -5,3 +5,5 @@ public/libs/
 *.log
 .wrangler/
 .claude/
+
+__pycache__/
