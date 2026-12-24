@@ -46,7 +46,7 @@ export function flatten(graph: THREE.Object3D): { meshes: FlatMesh[]; lines: Fla
 }
 
 const f = (x: number) => (Math.abs(x) < 1e-12 ? '0' : String(+x.toPrecision(9)));
-const xml = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]!));
+const xml = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]!));
 const rgb = (c: THREE.Color) => `${f(c.r)} ${f(c.g)} ${f(c.b)}`;
 
 /** OFF: one merged mesh (vertex colours as COFF when present). */

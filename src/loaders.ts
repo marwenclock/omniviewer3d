@@ -68,7 +68,9 @@ export function pickerAccept(): string {
   const iPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
   return /iPhone|iPad|iPod|Android/i.test(ua) || iPadOS ? '' : ACCEPT;
 }
-const baseName = (p: string) => decodeURIComponent(p.split(/[\\/]/).pop() || p).toLowerCase();
+/** Undoes %20-style encoding; text that isn't valid encoding ("50%grey.png") is kept as it is. */
+const decoded = (p: string) => { try { return decodeURIComponent(p); } catch { return p; } };
+const baseName = (p: string) => decoded(p.split(/[\\/]/).pop() || p).toLowerCase();
 
 const DEFAULT_COLOR = 0xb4b8bd;
 export const defaultMaterial = () =>
@@ -86,6 +88,12 @@ function normalizePath(p: string) {
     if (part === '..') out.pop(); else out.push(part);
   }
   return out.join('/').toLowerCase();
+}
+
+/** Picks the file whose folder shares the most with the wanted path. */
+function nearest(files: File[], want: string): File | undefined {
+  const score = (f: File) => { const p = normalizePath(pathOf(f)); let i = 0; while (i < p.length && p[i] === want[i]) i++; return i; };
+  return files.slice().sort((a, b) => score(b) - score(a))[0];
 }
 
 /** Limits for ZIP archives, so a huge or malicious archive cannot freeze the tab (OV-014). */
@@ -170,10 +178,10 @@ export async function loadFiles(input: File[], onProgress: Progress = () => {}, 
   let pending = 0;
   let idle: (() => void) | null = null;
 
-  /** One loading manager per model file, resolving references relative to that file's folder. */
-  const managerFor = (main: File) => {
+  /** One loading manager per model file, resolving references relative to its folder (or to `from`, e.g. its .mtl file). */
+  const managerFor = (main: File, from = main) => {
     const m = new THREE.LoadingManager();
-    const dir = dirOf(pathOf(main));
+    const dir = dirOf(pathOf(from));
     const byResolved = new Map<string, ResourceInfo>();
     const track = (info: ResourceInfo, out: string) => { byResolved.set(out, info); return out; };
     m.setURLModifier((url) => {
@@ -182,17 +190,16 @@ export async function loadFiles(input: File[], onProgress: Progress = () => {}, 
       if (typeof document !== 'undefined' && url.startsWith(libUrl(''))) return url;
       const info: ResourceInfo = { url, owner: main.name, status: 'loaded' };
       resources.push(info);
-      const isAbs = /^[a-z][a-z0-9+.-]*:/i.test(url);
+      const isAbs = /^[a-z][a-z0-9+.-]+:/i.test(url); // two letters or more: "C:" is a Windows drive, not a website
       if (!isAbs || url.startsWith('file:')) {
         const rel = url.replace(/^file:\/+/, '');
-        const exact = byPath.get(normalizePath(dir + rel)) || byPath.get(normalizePath(rel));
+        const plain = decoded(rel);
+        const exact = byPath.get(normalizePath(dir + rel)) || byPath.get(normalizePath(dir + plain)) || byPath.get(normalizePath(rel)) || byPath.get(normalizePath(plain));
         if (exact) { info.resolved = pathOf(exact); return track(info, urlFor(exact)); }
         const same = byBase.get(baseName(rel)) || [];
         if (same.length) {
           // Prefer the candidate whose folder shares the most with where the file says it is.
-          const want = normalizePath(dir + rel);
-          const score = (f: File) => { const p = normalizePath(pathOf(f)); let i = 0; while (i < p.length && p[i] === want[i]) i++; return i; };
-          const best = same.slice().sort((a, b) => score(b) - score(a))[0];
+          const best = nearest(same, normalizePath(dir + plain))!;
           info.resolved = pathOf(best);
           info.ambiguous = same.length > 1;
           return track(info, urlFor(best));
@@ -246,7 +253,7 @@ export async function loadFiles(input: File[], onProgress: Progress = () => {}, 
     for (const file of mains) {
       onProgress(`Reading ${file.name}…`);
       try {
-        const { object, clips, unit } = await loadOne(file, files, managerFor(file), onProgress, signal);
+        const { object, clips, unit } = await loadOne(file, files, managerFor(file), onProgress, signal, (from) => managerFor(file, from));
         aborted();
         if (!object.name) object.name = file.name;
         root.add(object);
@@ -324,6 +331,7 @@ async function loadOne(
   manager: THREE.LoadingManager,
   onProgress: Progress,
   signal?: AbortSignal,
+  managerFrom: (from: File) => THREE.LoadingManager = () => manager,
 ): Promise<{ object: THREE.Object3D; clips: THREE.AnimationClip[]; unit?: DeclaredUnit }> {
   const ext = extOf(file.name);
   const name = file.name;
@@ -354,11 +362,13 @@ async function loadOne(
       const loader = new OBJLoader(manager);
       const mtlNames = [...src.matchAll(/^\s*mtllib\s+(.+?)\s*$/gm)].map((m) => baseName(m[1]));
       const stem = name.replace(/\.obj$/i, '').toLowerCase();
-      const mtlFile = all.find((f) => mtlNames.includes(f.name.toLowerCase())) ||
-        all.find((f) => f.name.toLowerCase() === stem + '.mtl') ||
-        all.find((f) => extOf(f.name) === 'mtl');
+      // Several models can come with a same-named .mtl each: take the one closest to this model.
+      const near = (ok: (f: File) => boolean) => nearest(all.filter(ok), normalizePath(pathOf(file)));
+      const mtlFile = near((f) => mtlNames.includes(f.name.toLowerCase())) ||
+        near((f) => f.name.toLowerCase() === stem + '.mtl') ||
+        near((f) => extOf(f.name) === 'mtl');
       if (mtlFile) {
-        const materials = new MTLLoader(manager).parse(await mtlFile.text(), '');
+        const materials = new MTLLoader(managerFrom(mtlFile)).parse(await mtlFile.text(), '');
         materials.side = THREE.DoubleSide;
         materials.preload();
         loader.setMaterials(materials);

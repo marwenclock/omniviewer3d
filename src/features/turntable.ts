@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ctx } from '../context';
-import { registerPanel, registerCommand } from '../registry';
+import { registerPanel } from '../registry';
 import { download } from '../exporters';
 
 /**
@@ -163,7 +163,3 @@ registerPanel({
     });
   },
 });
-
-export function initTurntable() {
-  registerCommand({ id: 'turntable', label: 'Turntable video / GIF', group: 'Present', keywords: 'record spin 360 animation mp4 webm gif', run: () => ctx.setTool('turntable'), enabled: () => !!ctx.viewer.model });
-}

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { ctx, escHtml, modelMeshes } from '../context';
-import { registerPanel, registerCommand } from '../registry';
+import { registerPanel } from '../registry';
 import { loadFiles, pickerAccept, extOf } from '../loaders';
 import { disposeObject } from '../viewer';
 import { computeStats, fmtNum, UNITS, type Unit } from '../stats';
@@ -267,8 +267,8 @@ registerPanel({
 /** Opens the compare tool against the given files (used by Quick Convert's "Compare" for two rows). */
 export async function compareWith(files: File[], knownUnit?: Unit) { ctx.setTool('compare'); await openOther(files, knownUnit); }
 
+/** Called once, when the module is first loaded (features/lazy.ts). */
 export function initCompare() {
-  registerCommand({ id: 'compare', label: 'Compare with another model…', group: 'Inspect', keywords: 'diff revision version overlay wipe deviation', run: () => ctx.setTool('compare'), enabled: () => !!ctx.viewer.model });
   ctx.viewer.onChange(() => { if (other && !other.parent) other = null; });
   ctx.viewer.cleanHooks.add({ off: () => { if (dev) clearDeviation(); }, on: () => {} });
 }

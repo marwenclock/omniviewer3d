@@ -21,14 +21,13 @@ import { listRecent, addRecent, removeRecent, clearRecent, entryFiles, type Rece
 import { guessUnit, defaultUp, rememberPref, forgetPref, rememberedPref, UNIT_SOURCE_LABEL, type UnitSource, type UnitGuess } from './units';
 import { initFeatures } from './features';
 import { capsEnabled, setCaps } from './features/caps';
-import { showBatchDialog } from './features/batch';
+import { showBatchDialog, batchFiles, compareWith } from './features/lazy';
 import { openPalette, registerContextAction } from './features/palette';
 import { cameraString, applyCamera, savedViewsFor, restoreSavedViews } from './features/views';
 import { LOOKS, currentLook, setLook, BACKDROPS, setBackdrop, setShadow, shadowEnabled, envBackground, setEnvBackground } from './features/look';
 import { CAD_QUALITY, cadQuality } from './cad';
 import { helpArticlesHtml, releaseNotesHtml } from './features/docs';
 import { ProprietaryFormatError, PROPRIETARY, extractPreview, type ProprietaryInfo } from './formats-extra';
-import { compareWith } from './features/compare';
 import { initQuickConvert, openQuickConvert, closeQuickConvert, qcAdd, qcIsOpen } from './features/quickconvert';
 import { initViewCube } from './features/viewcube';
 import { initSelectionBar } from './features/selbar';
@@ -1137,7 +1136,7 @@ async function chooseOpenMode(files: File[]): Promise<OpenMode | 'batch' | 'grid
       const v = b.dataset.om as OpenMode | 'batch' | 'grid' | 'qc' | '';
       modal.close();
       finish(v || null);
-      if (v === 'batch') setTimeout(() => (window as any).__omniBatchFiles?.(files), 50);
+      if (v === 'batch') setTimeout(() => batchFiles(files), 50);
     };
     modal.addEventListener('close', () => finish(null), { once: true });
   });
@@ -3280,7 +3279,7 @@ function stashCurrentDocument() {
     lastFiles: state.lastFiles, resources: state.resources, expanded: state.expanded, identity: state.identity,
   });
   viewer.swapModel(null);
-  history.restore({ done: [], undone: [], cleanId: 0, cleanReachable: true });
+  history.restore({ done: [], undone: [], cleanId: 0, cleanReachable: true, baseId: 0 });
   activeDocId = ++docSeq;
   if (docs.length >= 4) toast(`${docs.length + 1} models are open. Each one uses memory; close tabs you no longer need.`);
   renderTabs();

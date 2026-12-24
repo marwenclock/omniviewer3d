@@ -11,7 +11,7 @@ interface Pref { unit?: Unit; up?: 'y' | 'z' }
 const key = (ext: string) => 'omniview.fmt.' + ext;
 
 export function rememberedPref(ext: string): Pref {
-  try { return JSON.parse(localStorage.getItem(key(ext)) || '{}'); } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(key(ext)) || '{}') || {}; } catch { return {}; }
 }
 export function rememberPref(ext: string, patch: Pref) {
   try { localStorage.setItem(key(ext), JSON.stringify({ ...rememberedPref(ext), ...patch })); } catch { /* private mode */ }

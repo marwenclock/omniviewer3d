@@ -7,7 +7,7 @@ import { EXPORT_FORMATS, exportObject, describeExport, exportBlocker, staysYUp, 
 import { ProprietaryFormatError, PROPRIETARY } from '../formats-extra';
 import { guessUnit, defaultUp } from '../units';
 import { disposeObject } from '../viewer';
-import { compareWith } from './compare';
+import { compareWith } from './lazy';
 import { mountPreview, showPreview, pausePreview } from './qcpreview';
 import { icon } from '../icons';
 import { groupFiles as groupFilesBy, needsUnitConfirm } from './qclogic';

@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { zipSync, strToU8 } from 'fflate';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ctx, escHtml } from '../context';
-import { registerCommand } from '../registry';
 import { loadFiles, MODEL_EXTS, extOf, pickerAccept, pathOf, filePaths } from '../loaders';
 import { EXPORT_FORMATS, exportObject, download, safeFileName, isPrintFormat, type ExportId, type UnitId } from '../exporters';
 import { disposeObject } from '../viewer';
@@ -169,8 +168,5 @@ export function showBatchDialog() {
   };
 }
 
-(window as any).__omniBatchFiles = (files: File[]) => { showBatchDialog(); setTimeout(() => (window as any).__omniBatchAdd?.(files), 30); };
-
-export function initBatch() {
-  registerCommand({ id: 'batch', label: 'Batch convert or render many files…', group: 'File', keywords: 'bulk multiple convert zip product shots png images', run: showBatchDialog });
-}
+/** Opens the dialog with these files already listed. */
+export const batchFiles = (files: File[]) => { showBatchDialog(); setTimeout(() => (window as any).__omniBatchAdd?.(files), 30); };

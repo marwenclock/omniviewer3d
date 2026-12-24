@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ctx, escHtml } from '../context';
-import { registerPanel, registerCommand } from '../registry';
+import { registerPanel } from '../registry';
 import { download } from '../exporters';
 import { fmtNum, fmtInt, UNITS } from '../stats';
 import { icon } from '../icons';
@@ -210,11 +210,3 @@ registerPanel({
     host.querySelector('[data-dpng]')?.addEventListener('click', () => make(true));
   },
 });
-
-export function initReport() {
-  const has = () => !!ctx.viewer.model;
-  registerCommand(
-    { id: 'report', label: 'Inspection report (HTML)…', group: 'Inspect', keywords: 'pdf print summary send dimensions checks', run: () => ctx.setTool('report'), enabled: has },
-    { id: 'drawing', label: 'Technical drawing (3 views + dimensions)…', group: 'Inspect', keywords: 'blueprint orthographic sheet svg dimensions', run: () => ctx.setTool('drawing'), enabled: () => !!ctx.caps()?.hasMesh },
-  );
-}

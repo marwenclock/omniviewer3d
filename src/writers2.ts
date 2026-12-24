@@ -7,7 +7,7 @@ import { flatten, type FlatMesh } from './writers';
 
 const f = (x: number) => (Math.abs(x) < 1e-12 ? '0' : String(+x.toPrecision(9)));
 const fd = (x: number) => { const s = f(x); return s.includes('.') || s.includes('e') ? s : s + '.'; }; // STEP/IFC reals need a dot
-const xml = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]!));
+const xml = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]!));
 const ident = (s: string, fallback = 'part') => (s || fallback).replace(/[^A-Za-z0-9_]/g, '_').replace(/^(\d)/, '_$1') || fallback;
 const asciiOnly = (s: string) => s.normalize('NFKD').replace(/[^\x20-\x7e]/g, '').replace(/'/g, '');
 const bytes = (parts: (Uint8Array | ArrayBuffer)[]) => {

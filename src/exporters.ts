@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import { zipSync, strToU8 } from 'fflate';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Viewer } from './viewer';
-import { writeOFF, writeDXF, writeX3D, writeVRML, writeAMF, writeXYZ } from './writers';
-import { writeFBX, writeDAE, writeKMZ, write3DS, writeUSDA, writeLWO, writeVOX, writeMD2, writeSTEP, writeIGES, writeBREP, write3DM, writeIFC, writeDRC, writeVTK, writeVTP, writePCD, writePTS, writeLAS, writeSPLAT, writeSPZ, writeKSPLAT, writeGCODE, writeBVH, writePDB, type PdbAtom } from './writers2';
+import type { PdbAtom } from './writers2';
 
 // ---------------------------------------------------------------------------------------------
 // Export contract (audit OV-001, OV-004, OV-016, OV-017, OV-020, CA-02, CA-03, CA-04, CA-24)
@@ -268,7 +267,69 @@ export function buildExportGraph(root: THREE.Object3D, id: ExportId, opts: Expor
   wrapper.add(copy);
   conversionMatrix(id, opts).decompose(wrapper.position, wrapper.quaternion, wrapper.scale);
   wrapper.updateMatrixWorld(true);
+  bakeForFormat(wrapper, id, opts);
   return wrapper;
+}
+
+/** Above this many copies glTF keeps its instancing extension: thousands of nodes would be slower to open than useful. */
+const MAX_EXPANDED = 2000;
+/** Written by three.js exporters that place vertices in world space without correcting mirrored parts. */
+const NEEDS_WINDING = new Set<ExportId>(['stl', 'stl-ascii', 'obj', 'obj-zip', 'ply', 'ply-ascii']);
+
+/**
+ * Turns what only a 3D engine understands into plain meshes, so the file matches the view in any program:
+ * instanced copies become separate parts, a posed skeleton or blended shape is written in its current pose, and
+ * mirrored parts keep outward-facing triangles (slicers treat inside-out solids as holes). Shared geometry is never edited.
+ */
+function bakeForFormat(graph: THREE.Object3D, id: ExportId, opts: ExportOptions) {
+  const gltf = id === 'glb' || id === 'gltf';
+  if (id === 'bvh') return;
+  const meshes: any[] = [];
+  graph.traverse((o: any) => { if (o.isMesh) meshes.push(o); });
+  for (const o of meshes) {
+    if (o.isInstancedMesh && !opts.keepIds && !(gltf && o.count > MAX_EXPANDED)) {
+      const group = new THREE.Group();
+      group.name = o.name; o.matrix.decompose(group.position, group.quaternion, group.scale);
+      const m = new THREE.Matrix4(), c = new THREE.Color(), tinted = new Map<string, THREE.Material>();
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m);
+        let mat = o.material;
+        if (o.instanceColor && !Array.isArray(mat) && mat.color) {
+          o.getColorAt(i, c);
+          const k = c.getHexString();
+          if (!tinted.has(k)) { const t = mat.clone(); t.color.multiply(c); tinted.set(k, t); }
+          mat = tinted.get(k)!;
+        }
+        const part = new THREE.Mesh(o.geometry, mat);
+        part.name = `${o.name || 'part'} ${i + 1}`;
+        m.decompose(part.position, part.quaternion, part.scale);
+        group.add(part);
+      }
+      for (const ch of [...o.children]) group.add(ch);
+      o.parent.add(group); o.removeFromParent();
+      group.updateMatrixWorld(true);
+    } else if (!gltf && (o.isSkinnedMesh || o.morphTargetInfluences?.some((w: number) => w))) {
+      const g = o.geometry.clone();
+      const pos = new Float32Array(g.attributes.position.count * 3), v = new THREE.Vector3();
+      for (let i = 0; i < pos.length / 3; i++) o.getVertexPosition(i, v).toArray(pos, i * 3);
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.morphAttributes = {};
+      g.computeVertexNormals();
+      const posed = new THREE.Mesh(g, o.material);
+      posed.name = o.name; o.matrix.decompose(posed.position, posed.quaternion, posed.scale);
+      for (const ch of [...o.children]) posed.add(ch);
+      o.parent.add(posed); o.removeFromParent();
+      posed.updateMatrixWorld(true);
+    }
+  }
+  if (NEEDS_WINDING.has(id)) graph.traverse((o: any) => {
+    if (!o.isMesh || o.matrixWorld.determinant() >= 0 || !o.geometry.attributes.position) return;
+    const g = o.geometry.clone();
+    const idx = g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i);
+    for (let t = 0; t + 2 < idx.length; t += 3) [idx[t + 1], idx[t + 2]] = [idx[t + 2], idx[t + 1]];
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    o.geometry = g;
+  });
 }
 
 /** Keeps only animation tracks that point at nodes present in the export graph. */
@@ -339,37 +400,37 @@ export async function exportObject(root: THREE.Object3D, id: ExportId, opts: Exp
         const out = await new Promise<any>((res) => new PLYExporter().parse(graph, res, { binary: id === 'ply' }));
         return new Blob([out], { type: id === 'ply' ? 'application/octet-stream' : 'text/plain' });
       }
-      case 'off': return new Blob([writeOFF(graph)], { type: 'text/plain' });
-      case 'dxf': return new Blob([writeDXF(graph, outputUnit(id, opts)!)], { type: 'image/vnd.dxf' });
-      case 'x3d': return new Blob([writeX3D(graph, root.name || 'model')], { type: 'model/x3d+xml' });
-      case 'wrl': return new Blob([writeVRML(graph)], { type: 'model/vrml' });
-      case 'amf': return new Blob([writeAMF(graph, outputUnit(id, opts)!)], { type: 'application/x-amf' });
-      case 'xyz': return new Blob([writeXYZ(graph)], { type: 'text/plain' });
-      case 'fbx': return new Blob([writeFBX(graph, outputUnit(id, opts)!, fileUp(opts)) as BlobPart], { type: 'application/octet-stream' });
-      case 'dae': return new Blob([writeDAE(graph, outputUnit(id, opts)!, fileUp(opts))], { type: 'model/vnd.collada+xml' });
-      case 'kmz': return new Blob([writeKMZ(graph, outputUnit(id, opts)!, fileUp(opts), root.name || 'model') as BlobPart], { type: 'application/vnd.google-earth.kmz' });
-      case '3ds': return new Blob([write3DS(graph) as BlobPart], { type: 'application/x-3ds' });
-      case 'usda': return new Blob([writeUSDA(graph, outputUnit(id, opts)!, fileUp(opts))], { type: 'model/vnd.usda' });
-      case 'lwo': return new Blob([writeLWO(graph) as BlobPart], { type: 'application/octet-stream' });
-      case 'vox': return new Blob([writeVOX(graph) as BlobPart], { type: 'application/octet-stream' });
-      case 'md2': return new Blob([writeMD2(graph) as BlobPart], { type: 'application/octet-stream' });
-      case 'step': return new Blob([writeSTEP(graph, outputUnit(id, opts)!, root.name || 'model')], { type: 'model/step' });
-      case 'iges': return new Blob([writeIGES(graph, outputUnit(id, opts)!, root.name || 'model')], { type: 'model/iges' });
-      case 'brep': return new Blob([writeBREP(graph)], { type: 'text/plain' });
-      case '3dm': return new Blob([await write3DM(graph, outputUnit(id, opts)!) as BlobPart], { type: 'application/octet-stream' });
-      case 'ifc': return new Blob([writeIFC(graph, outputUnit(id, opts)!, root.name || 'model')], { type: 'application/x-step' });
-      case 'drc': return new Blob([await writeDRC(graph) as BlobPart], { type: 'application/octet-stream' });
-      case 'vtk': return new Blob([writeVTK(graph, root.name || 'model')], { type: 'text/plain' });
-      case 'vtp': return new Blob([writeVTP(graph)], { type: 'text/xml' });
-      case 'pcd': return new Blob([writePCD(graph)], { type: 'text/plain' });
-      case 'pts': return new Blob([writePTS(graph)], { type: 'text/plain' });
-      case 'las': return new Blob([writeLAS(graph) as BlobPart], { type: 'application/octet-stream' });
-      case 'splat': return new Blob([writeSPLAT(graph) as BlobPart], { type: 'application/octet-stream' });
-      case 'spz': return new Blob([writeSPZ(graph) as BlobPart], { type: 'application/octet-stream' });
-      case 'ksplat': return new Blob([writeKSPLAT(graph) as BlobPart], { type: 'application/octet-stream' });
-      case 'gcode': return new Blob([writeGCODE(graph, outputUnit(id, opts)!)], { type: 'text/x-gcode' });
-      case 'bvh': return new Blob([writeBVH(graph, clipsFor(graph, opts.clips))], { type: 'text/plain' });
-      case 'pdb': return new Blob([writePDB(atoms, root.name || 'molecule')], { type: 'chemical/x-pdb' });
+      case 'off': return new Blob([(await import('./writers')).writeOFF(graph)], { type: 'text/plain' });
+      case 'dxf': return new Blob([(await import('./writers')).writeDXF(graph, outputUnit(id, opts)!)], { type: 'image/vnd.dxf' });
+      case 'x3d': return new Blob([(await import('./writers')).writeX3D(graph, root.name || 'model')], { type: 'model/x3d+xml' });
+      case 'wrl': return new Blob([(await import('./writers')).writeVRML(graph)], { type: 'model/vrml' });
+      case 'amf': return new Blob([(await import('./writers')).writeAMF(graph, outputUnit(id, opts)!)], { type: 'application/x-amf' });
+      case 'xyz': return new Blob([(await import('./writers')).writeXYZ(graph)], { type: 'text/plain' });
+      case 'fbx': return new Blob([(await import('./writers2')).writeFBX(graph, outputUnit(id, opts)!, fileUp(opts)) as BlobPart], { type: 'application/octet-stream' });
+      case 'dae': return new Blob([(await import('./writers2')).writeDAE(graph, outputUnit(id, opts)!, fileUp(opts))], { type: 'model/vnd.collada+xml' });
+      case 'kmz': return new Blob([(await import('./writers2')).writeKMZ(graph, outputUnit(id, opts)!, fileUp(opts), root.name || 'model') as BlobPart], { type: 'application/vnd.google-earth.kmz' });
+      case '3ds': return new Blob([(await import('./writers2')).write3DS(graph) as BlobPart], { type: 'application/x-3ds' });
+      case 'usda': return new Blob([(await import('./writers2')).writeUSDA(graph, outputUnit(id, opts)!, fileUp(opts))], { type: 'model/vnd.usda' });
+      case 'lwo': return new Blob([(await import('./writers2')).writeLWO(graph) as BlobPart], { type: 'application/octet-stream' });
+      case 'vox': return new Blob([(await import('./writers2')).writeVOX(graph) as BlobPart], { type: 'application/octet-stream' });
+      case 'md2': return new Blob([(await import('./writers2')).writeMD2(graph) as BlobPart], { type: 'application/octet-stream' });
+      case 'step': return new Blob([(await import('./writers2')).writeSTEP(graph, outputUnit(id, opts)!, root.name || 'model')], { type: 'model/step' });
+      case 'iges': return new Blob([(await import('./writers2')).writeIGES(graph, outputUnit(id, opts)!, root.name || 'model')], { type: 'model/iges' });
+      case 'brep': return new Blob([(await import('./writers2')).writeBREP(graph)], { type: 'text/plain' });
+      case '3dm': return new Blob([await (await import('./writers2')).write3DM(graph, outputUnit(id, opts)!) as BlobPart], { type: 'application/octet-stream' });
+      case 'ifc': return new Blob([(await import('./writers2')).writeIFC(graph, outputUnit(id, opts)!, root.name || 'model')], { type: 'application/x-step' });
+      case 'drc': return new Blob([await (await import('./writers2')).writeDRC(graph) as BlobPart], { type: 'application/octet-stream' });
+      case 'vtk': return new Blob([(await import('./writers2')).writeVTK(graph, root.name || 'model')], { type: 'text/plain' });
+      case 'vtp': return new Blob([(await import('./writers2')).writeVTP(graph)], { type: 'text/xml' });
+      case 'pcd': return new Blob([(await import('./writers2')).writePCD(graph)], { type: 'text/plain' });
+      case 'pts': return new Blob([(await import('./writers2')).writePTS(graph)], { type: 'text/plain' });
+      case 'las': return new Blob([(await import('./writers2')).writeLAS(graph) as BlobPart], { type: 'application/octet-stream' });
+      case 'splat': return new Blob([(await import('./writers2')).writeSPLAT(graph) as BlobPart], { type: 'application/octet-stream' });
+      case 'spz': return new Blob([(await import('./writers2')).writeSPZ(graph) as BlobPart], { type: 'application/octet-stream' });
+      case 'ksplat': return new Blob([(await import('./writers2')).writeKSPLAT(graph) as BlobPart], { type: 'application/octet-stream' });
+      case 'gcode': return new Blob([(await import('./writers2')).writeGCODE(graph, outputUnit(id, opts)!)], { type: 'text/x-gcode' });
+      case 'bvh': return new Blob([(await import('./writers2')).writeBVH(graph, clipsFor(graph, opts.clips))], { type: 'text/plain' });
+      case 'pdb': return new Blob([(await import('./writers2')).writePDB(atoms, root.name || 'molecule')], { type: 'chemical/x-pdb' });
       case '3mf':
         return export3MF(graph, outputUnit(id, opts)!, !!opts.perTriangleColors);
       case 'usdz': {
@@ -442,7 +503,6 @@ export function describeExport(root: THREE.Object3D, id: ExportId, opts: ExportO
   add(lines > 0, f.keeps.lines, 'lines / toolpaths');
   if (parts > 1) (f.keeps.hierarchy || id === '3mf' ? kept : lost).push(id === '3mf' ? 'separate objects' : 'part structure');
   if (id === '3mf' && vcolors && !opts.perTriangleColors) lost.push('painted detail (one colour per object)');
-  if (id === '3mf' && multiMat) lost.push('multiple materials per part (first one kept)');
   if (['xyz', 'pcd', 'pts', 'las', 'splat', 'spz', 'ksplat'].includes(id) && parts > points) lost.push(id.includes('splat') || id === 'spz' ? 'surfaces (each vertex becomes a splat)' : 'surfaces (only the vertices are written, as points)');
   if (id === 'vox') lost.push('exact shape (voxelised to about 128 voxels along the longest side)');
   if (id === 'step' || id === 'iges' || id === 'brep') kept.push('flat faces (one per triangle)');
@@ -480,7 +540,11 @@ export function safeFileName(name: string, fallback = 'model') {
 }
 
 const UNIT_3MF: Record<string, string> = { mm: 'millimeter', cm: 'centimeter', m: 'meter', in: 'inch', ft: 'foot', u: 'millimeter' };
-const xml = (s: string) => s.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]!));
+/** Decimals that keep 0.00001 mm in each unit: five are right for millimetres but only 0.01 mm in a metre file. */
+const DECIMALS_3MF: Record<string, number> = { mm: 5, cm: 6, m: 8, in: 7, ft: 8, u: 5 };
+/** Escapes text for XML; control characters are not allowed in XML at all and made the whole file unreadable. */
+// eslint-disable-next-line no-control-regex
+const xml = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]!));
 
 /** Writes a 3MF package: one object per mesh, welded vertices, a display colour per object or per triangle. */
 function export3MF(root: THREE.Object3D, unit: string, perTriangle: boolean): Blob {
@@ -488,6 +552,12 @@ function export3MF(root: THREE.Object3D, unit: string, perTriangle: boolean): Bl
   const v = new THREE.Vector3();
   let id = 2;
   let nextRes = 1000;
+  const dp = DECIMALS_3MF[unit] ?? 5;
+  /** Adds a material to the shared list and returns its index. */
+  const addBase = (m: any) => {
+    const col = m?.color && !m.vertexColors ? '#' + m.color.getHexString(THREE.SRGBColorSpace).toUpperCase() + 'FF' : '#B4B8BDFF';
+    return bases.push(`<base name="${xml(m?.name || 'Material ' + (bases.length + 1))}" displaycolor="${col}"/>`) - 1;
+  };
   root.updateMatrixWorld(true);
   root.traverse((o: any) => {
     if (!o.isMesh) return;
@@ -498,9 +568,9 @@ function export3MF(root: THREE.Object3D, unit: string, perTriangle: boolean): Bl
     const verts: string[] = [], tris: string[] = [];
     const vid = (i: number) => {
       v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-      const k = `${v.x.toFixed(5)},${v.y.toFixed(5)},${v.z.toFixed(5)}`;
+      const x = v.x.toFixed(dp), y = v.y.toFixed(dp), z = v.z.toFixed(dp), k = `${x},${y},${z}`;
       let n = map.get(k);
-      if (n === undefined) { n = map.size; map.set(k, n); verts.push(`<vertex x="${v.x.toFixed(5)}" y="${v.y.toFixed(5)}" z="${v.z.toFixed(5)}"/>`); }
+      if (n === undefined) { n = map.size; map.set(k, n); verts.push(`<vertex x="${x}" y="${y}" z="${z}"/>`); }
       return n;
     };
     const count = g.index ? g.index.count : pos.count;
@@ -510,6 +580,12 @@ function export3MF(root: THREE.Object3D, unit: string, perTriangle: boolean): Bl
     const colors: string[] = [];
     const groupId = colorAttr ? nextRes++ : 0;
     const c = new THREE.Color();
+    // A mesh with several materials keeps each one: triangles name theirs when it isn't the object's own.
+    const multi = Array.isArray(o.material) && o.material.length > 1 && g.groups.length > 0 && !colorAttr;
+    const baseOf = new Map<number, number>(); // material index in the mesh → index in <basematerials>
+    let run = 0;
+    const groupsOf = multi ? [...g.groups].sort((a, b) => a.start - b.start) : [];
+    const pending: { i: number; base: number }[] = [];
     for (let t = 0; t < count; t += 3) {
       const i0 = g.index ? g.index.getX(t) : t, i1 = g.index ? g.index.getX(t + 1) : t + 1, i2 = g.index ? g.index.getX(t + 2) : t + 2;
       const a = vid(i0), b = vid(i1), cc = vid(i2);
@@ -525,14 +601,23 @@ function export3MF(root: THREE.Object3D, unit: string, perTriangle: boolean): Bl
         });
         props = ` pid="${groupId}" p1="${pi[0]}" p2="${flip ? pi[2] : pi[1]}" p3="${flip ? pi[1] : pi[2]}"`;
       }
+      if (multi) {
+        while (run < groupsOf.length - 1 && t >= groupsOf[run].start + groupsOf[run].count) run++;
+        const mi = groupsOf[run].materialIndex ?? 0;
+        if (!baseOf.has(mi)) baseOf.set(mi, baseOf.size);
+        pending.push({ i: tris.length, base: mi });
+      }
       tris.push(flip ? `<triangle v1="${a}" v2="${cc}" v3="${b}"${props}/>` : `<triangle v1="${a}" v2="${b}" v3="${cc}"${props}/>`);
     }
     if (!tris.length) return;
-    const m: any = Array.isArray(o.material) ? o.material[0] : o.material;
-    const col = m?.color && !m.vertexColors ? '#' + m.color.getHexString(THREE.SRGBColorSpace).toUpperCase() + 'FF' : '#B4B8BDFF';
-    bases.push(`<base name="${xml(m?.name || 'Material ' + (bases.length + 1))}" displaycolor="${col}"/>`);
+    let own: number;
+    if (multi) {
+      for (const mi of baseOf.keys()) baseOf.set(mi, addBase(o.material[mi]));
+      own = baseOf.get(pending[0].base)!;
+      for (const p of pending) { const b = baseOf.get(p.base)!; if (b !== own) tris[p.i] = tris[p.i].replace('/>', ` pid="1" p1="${b}"/>`); }
+    } else own = addBase(Array.isArray(o.material) ? o.material[0] : o.material);
     if (colorAttr) groups.push(`<m:colorgroup id="${groupId}">${colors.join('')}</m:colorgroup>`);
-    objects.push(`<object id="${id}" type="model" pid="1" pindex="${bases.length - 1}" name="${xml(o.name || 'Object ' + (id - 1))}"><mesh><vertices>${verts.join('')}</vertices><triangles>${tris.join('')}</triangles></mesh></object>`);
+    objects.push(`<object id="${id}" type="model" pid="1" pindex="${own}" name="${xml(o.name || 'Object ' + (id - 1))}"><mesh><vertices>${verts.join('')}</vertices><triangles>${tris.join('')}</triangles></mesh></object>`);
     items.push(`<item objectid="${id}"/>`);
     id++;
   });

@@ -19,6 +19,8 @@ export class History {
   /** id of the entry on top of the stack when the scene was last saved / opened (0 = empty stack) */
   private cleanId = 0;
   private cleanReachable = true;
+  /** the state below the oldest step still kept: 0, or the id of the last step dropped to save memory */
+  private baseId = 0;
   private group: Action[] | null = null;
   limit = 100;
   /** keep undo snapshots below this many bytes (oldest are dropped first) */
@@ -46,7 +48,12 @@ export class History {
     const items: Action[] = [];
     this.group = items;
     let out: T;
-    try { out = fn(); } finally { this.group = null; }
+    try { out = fn(); } catch (e) {
+      // All or nothing: a step that failed halfway must not leave changes that can't be undone.
+      for (let i = items.length - 1; i >= 0; i--) items[i].undo();
+      for (const a of items) a.dispose?.(false);
+      throw e;
+    } finally { this.group = null; }
     if (items.length) {
       this.push({
         label,
@@ -64,7 +71,8 @@ export class History {
     while (this.done.length > this.limit || (bytes > this.byteBudget && this.done.length > 1)) {
       const a = this.done.shift()!;
       bytes -= a.bytes || 0;
-      if (a.id === this.cleanId) this.cleanReachable = false;
+      if (this.cleanId === this.baseId) this.cleanReachable = false; // undo can no longer get back to that state
+      this.baseId = a.id;
       a.dispose?.(true);
     }
   }
@@ -74,11 +82,11 @@ export class History {
   clear() {
     for (const a of this.done) a.dispose?.(true);
     for (const a of this.undone) a.dispose?.(false);
-    this.done = []; this.undone = []; this.cleanId = 0; this.cleanReachable = true; this.emit();
+    this.done = []; this.undone = []; this.cleanId = 0; this.baseId = 0; this.cleanReachable = true; this.emit();
   }
   /** Marks the current state as saved (after opening or exporting). */
   markClean() { this.cleanId = this.top; this.cleanReachable = true; this.emit(); }
-  private get top() { return this.done[this.done.length - 1]?.id ?? 0; }
+  private get top() { return this.done[this.done.length - 1]?.id ?? this.baseId; }
   /** true when the scene differs from the last opened / exported state */
   get dirty() { return !this.cleanReachable || this.top !== this.cleanId; }
   get canUndo() { return this.done.length > 0; }
@@ -89,8 +97,8 @@ export class History {
   get labels() { return this.done.map((a) => a.label).reverse(); }
   get redoLabels() { return this.undone.map((a) => a.label).reverse(); }
   /** Saves / restores the whole stack (multi-document tabs, OV-110). */
-  snapshot() { return { done: this.done, undone: this.undone, cleanId: this.cleanId, cleanReachable: this.cleanReachable }; }
-  restore(s: ReturnType<History['snapshot']>) { this.done = s.done; this.undone = s.undone; this.cleanId = s.cleanId; this.cleanReachable = s.cleanReachable; this.emit(); }
+  snapshot() { return { done: this.done, undone: this.undone, cleanId: this.cleanId, cleanReachable: this.cleanReachable, baseId: this.baseId }; }
+  restore(s: ReturnType<History['snapshot']>) { this.done = s.done; this.undone = s.undone; this.cleanId = s.cleanId; this.cleanReachable = s.cleanReachable; this.baseId = s.baseId; this.emit(); }
   onChange(fn: () => void) { this.listeners.add(fn); }
   private emit() { this.listeners.forEach((f) => f()); }
 }
