@@ -3,6 +3,30 @@
 Automated tests cover the export contract (`npm test`). Everything below needs a real device, because WebGL drivers,
 touch handling, file pickers and memory limits differ in ways an emulator does not show.
 
+## Automated browser runs (24 December 2026)
+
+`python tests/browser/flows.py webkit-desktop --dist dist --out <folder>` drives a build through open, view, measure,
+paint, split, export, report, compare, turntable and convert. `node tests/roundtrip/run.mjs` reads exports back with
+independent parsers (52 files, all correct).
+
+**Playwright WebKit on Windows is not an iPhone.** It shares Safari's engine, but not iOS memory limits, the Files
+picker, Apple's GPU driver or real touch. A pass here does not replace the checklist below.
+
+- Passed on this branch: WebKit desktop (14 of 14 steps), WebKit at iPhone size (15 of 15).
+- Open: WebKit at 320 x 568, measuring between two corners recorded nothing. Cause not yet known.
+- Firefox desktop passed 13 of 14 on the build before this branch; the measure step itself was wrong and has been
+  corrected since. See the latest run for Firefox, tablet and Chromium.
+
+### Ten-minute iPhone checklist (owner)
+
+1. Open the site in Safari, tap Open, choose an STL from Files: it appears and turns with one finger.
+2. Pinch to zoom, two fingers to pan; the page itself must not zoom or scroll.
+3. Measure an edge, then between two corners: the numbers are right and readable.
+4. Paint a face, undo. Split a two-part model, undo.
+5. Export STL, 3MF and GLB: each lands in Files and opens again.
+6. Turn the phone sideways and back: nothing is cut off.
+7. Open a file of about 50 MB, switch apps for a minute, come back: the model is still there.
+
 ## Devices
 
 | Tier | Device class | Browser(s) | Why |

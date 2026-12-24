@@ -50,3 +50,13 @@ add it as a GitHub repository secret named `GOOGLE_SITE_VERIFICATION`, and push.
   data without adding any tracking to the site. Turn off Cloudflare Web Analytics / Browser Insights (Cloudflare
   dashboard → Analytics & Logs → Web Analytics → the site → Disable automatic setup), which currently injects a
   beacon into every page.
+
+## 5. Reading of 24 December 2026 (17 November to 22 December)
+
+35 clicks, 1,910 impressions, average position 40. 584 pages indexed, 146 not (107 are alternates and 25 redirects,
+both expected). Impressions peaked around 25 November, then fell to almost nothing; the cause is not established.
+
+- Most pages with impressions but no clicks rank around 47 to 71 (`/step-to-stl/` 100 impressions, `/measure/` 63,
+  `/obj-to-stl/` 48, `/stl-to-obj/` 47). Nobody sees them there: they need links and authority, not new titles.
+- Worth a better title and description: `/pdb-viewer/` (33 impressions, 0 clicks, position 13.6) and the query
+  "vtk viewer" (13 impressions, 0 clicks, position 7.6). Not changed yet.

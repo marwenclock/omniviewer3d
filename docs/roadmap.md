@@ -44,6 +44,9 @@ How the 2026 audit is being sequenced. IDs refer to the audit (`OV-…`) and to 
 
 ## Next
 
+Progress on 24 December 2026 (branch `browsers-roundtrip-2026-12`): item 2 is done with independent parsers, slicers
+still to do; items 5 and 6 are done (app bundle 193 KB to 141 KB gzipped, 82 tests); item 1 still needs real devices.
+
 Ordered by risk to users, not by size.
 
 1. **Verify on real devices.** Run `docs/device-test-matrix.md` on the tier 1 devices, especially Safari on iPhone and
